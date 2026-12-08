@@ -25,7 +25,7 @@
 - [ ] Turn `PetTransit-IALab` into the container folder: move the current documentation into `pettransit-backend/` ([ADR-0004](adr/0004-repository-structure.md))
 - [ ] `git init` in `pettransit-backend`, first commit with the documentation, **public** `pettransit-backend` repository on GitHub
 - [ ] Public `.github` repository with the shared issue templates, PR template and community health files
-- [ ] Licence (MIT or Apache-2.0), `.gitignore`, `.gitattributes` (LF line endings everywhere, per ADR-0019)
+- [ ] Licence, `.gitignore`, `.gitattributes` (LF line endings everywhere, per ADR-0019). Licence decided by the human: **all rights reserved**, the code is public for viewing only and may not be reused. Moving to an open licence (e.g. Apache-2.0) later stays possible; the reverse would not apply to versions already published
 - [ ] Protect `main`: PR required with green CI, no direct pushes or force pushes
 - [ ] Enable Dependabot, secret scanning and push protection
 - [ ] Create the **GitHub Project** (one for all repositories) with columns `Backlog · Ready · In progress · In review · Done`
