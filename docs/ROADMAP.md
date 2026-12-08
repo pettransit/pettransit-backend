@@ -48,7 +48,7 @@
 - [x] [`docs/guidelines/`](guidelines/): [code](guidelines/code.md), [testing](guidelines/testing.md), [API](guidelines/api.md), [events](guidelines/events.md)
 - [x] [`docs/process/`](process/): [workflow](process/workflow.md), [DoR](process/definition-of-ready.md), [DoD](process/definition-of-done.md), [learning path](process/learning-path.md)
 - [ ] Root `README.md`: what it is, how to run it locally, links. A minimal version (what it is, status, stack, documentation map, licence) is in place since Phase 1; "how to run it locally" is added in Phase 4, once there is something to run
-- [ ] Templates `docs/services/_template.md` and `docs/learning/_template.md`
+- [x] Templates [`docs/services/_template.md`](services/_template.md) and [`docs/learning/_template.md`](learning/_template.md)
 
 ## Phase 3 — Agent architecture
 - [ ] Initial agents in `.claude/agents/`: `product-owner`, `architect`, `mentor`, `code-reviewer`

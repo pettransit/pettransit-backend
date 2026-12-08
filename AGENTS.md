@@ -74,4 +74,4 @@ Defined in [ADR-0019](docs/adr/0019-local-development-environment-wsl2.md):
 No code yet. This section is completed in Phase 4 of the roadmap (build, tests, start the local infrastructure).
 
 ## Current status
-Foundation phase (E0): Phases 0 and 1 done (local environment, GitHub organization, repositories, protection, templates, labels, board and the first CI check). Next: the pending items of Phase 2, then Phase 3 (agent architecture) of the [roadmap](docs/ROADMAP.md).
+Foundation phase (E0): Phases 0–2 done (local environment, GitHub organization, repositories, protection, templates, labels, board, the first CI check and the base documentation). The root README's "how to run it locally" waits for Phase 4. Next: Phase 3 (agent architecture) of the [roadmap](docs/ROADMAP.md).
