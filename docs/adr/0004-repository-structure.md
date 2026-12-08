@@ -1,7 +1,7 @@
 # ADR-0004: Three repositories, backend, Android and web
 
 - **Status:** Accepted
-- **Date:** 2026-11-09 (revised 2026-12-08: from a monorepo to three repositories)
+- **Date:** 2026-11-09 (revised 2026-12-08: from a monorepo to three repositories; owner set to the `pettransit` organization)
 
 ## Context
 The system has several backend microservices with shared contracts and infrastructure, an Android app and a web client. It is built by one person with an AI agent, following the practices of a professional company.
@@ -9,14 +9,14 @@ The system has several backend microservices with shared contracts and infrastru
 How code is split into repositories tends to mirror how teams are organised (Conway's law). In many companies, and very often in Spain, backend, mobile and web live in separate repositories: they use different toolchains, release on different cycles (an app store update takes days to reach users, and several app versions coexist) and are often owned by different teams.
 
 ## Decision
-The system is split into **three repositories**, plus GitHub's special `.github` repository for shared defaults:
+The system is split into **three repositories**, plus GitHub's special `.github` repository for shared defaults. All of them belong to the **`pettransit` GitHub organization** (Free plan, owned by the human), not to a personal account: the shared defaults of `.github` then apply only to this project, and the board belongs to the organization.
 
 | Repository | Contents | Created |
 |---|---|---|
 | `pettransit-backend` | All microservices, the API gateway, contracts (OpenAPI, Avro, Protobuf), local infrastructure (Docker Compose, Keycloak, observability), Gradle build logic, and **all system documentation** (ADRs, architecture, glossary, guidelines, process). It is the "system repository" | Phase 1 |
 | `pettransit-android` | The Android app (Kotlin + Compose) with its own Gradle build and CI | When epic E9 starts |
 | `pettransit-web` | The web client (Angular) with its own build and CI | When epic E10 starts |
-| `.github` | Default issue templates, PR template and community health files, which GitHub applies to every repository of the account | Phase 1 |
+| `.github` | Default issue templates, PR template and community health files, which GitHub applies to every repository of the organization | Phase 1 |
 
 Client repositories are not created before they are needed (YAGNI).
 
