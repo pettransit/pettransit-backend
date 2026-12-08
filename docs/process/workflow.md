@@ -29,7 +29,7 @@ AI sessions don't remember previous conversations, and a very long conversation 
 | `android-developer`, `web-developer` | Clients | E9 / E10 |
 
 ## Repositories and sessions
-The system lives in three repositories ([ADR-0004](../adr/0004-repository-structure.md)), cloned side by side in the `PetTransit-IALab/` container folder:
+The system lives in three repositories of the **`pettransit` GitHub organization** ([ADR-0004](../adr/0004-repository-structure.md)), cloned side by side in the `PetTransit-IALab/` container folder. The organization's `.github` repository (shared templates) is cloned next to them:
 
 | Repository | Holds | Open the session here for |
 |---|---|---|
@@ -47,7 +47,9 @@ The system lives in three repositories ([ADR-0004](../adr/0004-repository-struct
 - Upgrading to a new contract version is its own PR in the client repository.
 - Backward compatibility is mandatory; a breaking change means a new API version ([API guidelines](../guidelines/api.md#contract-first)).
 
-**Board:** one GitHub Project groups the three repositories. Each issue lives in the repository whose code it changes; epics live in `pettransit-backend`, with sub-issues in any repository.
+**Board:** one [GitHub Project](https://github.com/orgs/pettransit/projects/1) groups the three repositories. Each issue lives in the repository whose code it changes; epics live in `pettransit-backend`, with sub-issues in any repository. The board holds issues only; each PR shows inside the card of the issue it closes.
+
+**Labels:** `pettransit-backend` is the source of the label scheme. A new repository copies it with `gh label clone pettransit/pettransit-backend --repo pettransit/<new-repo>` (after deleting GitHub's default labels).
 
 **Agent context:** each client repository has a short `AGENTS.md` that links to the system rules in `pettransit-backend`. When a client session needs the system docs, the agent asks for access to the backend folder instead of copying the docs.
 
@@ -59,6 +61,19 @@ The system lives in three repositories ([ADR-0004](../adr/0004-repository-struct
   - Review and a written **retrospective** in `docs/retros/` at the end.
 - **Just-in-time refinement:** only upcoming stories are detailed.
 - A story moves to *Ready* when it meets the [DoR](definition-of-ready.md) and is closed when it meets the [DoD](definition-of-done.md).
+- **Fields:** `Priority` (P0–P3), `Size` (XS–XL; stories S–L, XL only for epics), `Iteration`. The epic is the built-in *Parent issue* field and the mode is the `mode:*` label.
+
+### Board automations
+Built-in Project workflows (configured in the web UI, since GitHub offers no API for them):
+
+| Event | Effect |
+|---|---|
+| Issue created in a linked repository | Added to the board (*Auto-add to project*, filter `is:issue`) in **Backlog** (*Item added to project*) |
+| Sub-issue added to an issue on the board | Added to the board (*Auto-add sub-issues to project*) |
+| PR linked to an issue (`Closes #n`) | Issue moves to **In review** (*Pull request linked to issue*) |
+| Issue closed (its PR merged) | Issue moves to **Done** (*Item closed*) |
+
+Manual moves: **Backlog → Ready** (the human, when the story meets the DoR) and **Ready → In progress** (when work starts; done by `/start-story` from Phase 3). *Pull request merged* and *Auto-close issue* stay off: PRs are not board items, and *Done* must mean merged.
 
 ## Learning model and story modes
 Defined in [ADR-0018](../adr/0018-ai-agent-assisted-development.md):
@@ -95,8 +110,9 @@ Progress is tracked in the [learning path](learning-path.md). Each story gets on
 - **Trunk-based:** `main` always stable; short-lived branches `feat/<issue>-<slug>`, `fix/…`, `chore/…`, `docs/…`.
 - **Conventional Commits:** `feat(booking): accept quote for transport request`, `fix(tracking): …`, `docs(adr): …`, `test(pet): …`, `refactor(account): …`, `build: …`, `ci: …`.
 - **Squash merge.** The PR title follows Conventional Commits, since it becomes the commit on `main`.
-- `main` is protected: no direct pushes, no `--force`, PR with green CI required. No required approving review: the agent works through the human's `gh` session, so the human is the PR author, and GitHub does not let authors approve their own PRs. The human's approval is the merge itself, done only after steps 7 and 8. Only the human merges, never the agent.
+- `main` is protected by the `protect-main` **ruleset** in every repository: no direct pushes, no `--force`, no deletion, linear history, PR with green CI required (today the "Conventional Commits" check on the PR title), review conversations resolved before merging, no bypass for anyone. No required approving review: the agent works through the human's `gh` session, so the human is the PR author, and GitHub does not let authors approve their own PRs. The human's approval is the merge itself, done only after steps 7 and 8. Only the human merges, never the agent.
 - **Small PRs** (under ~400 lines of real change). Bigger means split.
+- **Commit identity:** the human's GitHub user name and *noreply* address, set per repository with `git config --local`; the real e-mail address never appears in a commit. No AI co-author trailer in commits and no AI attribution line in PRs.
 
 ## PR description
 ```markdown
