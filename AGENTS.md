@@ -20,7 +20,7 @@ Defined in [ADR-0020](docs/adr/0020-english-as-repository-language.md):
 - **Conversation with the human is in Spanish.** On request, explain or translate any document in the chat; never write translations to the repository.
 
 ## Repositories
-Defined in [ADR-0004](docs/adr/0004-repository-structure.md): `pettransit-backend` (services, contracts, infrastructure and all system documentation, including this file), `pettransit-android` (from E9) and `pettransit-web` (from E10), cloned side by side in a container folder.
+Defined in [ADR-0004](docs/adr/0004-repository-structure.md): `pettransit-backend` (services, contracts, infrastructure and all system documentation, including this file), `pettransit-android` (from E9) and `pettransit-web` (from E10), all in the [`pettransit`](https://github.com/pettransit) GitHub organization and cloned side by side in a container folder. Sessions for backend, documentation and process work are opened in `pettransit-backend/`.
 - **One story, one repository.** A feature spanning backend and a client becomes one story per repository; the client story consumes a published contract version.
 - **Clients never read the backend's source**: they pin a published contract version. Backward compatibility is mandatory.
 - Each client repository has a short `AGENTS.md` with its own rules and a link to these.
@@ -74,4 +74,4 @@ Defined in [ADR-0019](docs/adr/0019-local-development-environment-wsl2.md):
 No code yet. This section is completed in Phase 4 of the roadmap (build, tests, start the local infrastructure).
 
 ## Current status
-Foundation phase (E0): documentation and decisions written down. Next: Phase 0 and Phase 1 of the [roadmap](docs/ROADMAP.md).
+Foundation phase (E0): Phases 0 and 1 done (local environment, GitHub organization, repositories, protection, templates, labels, board and the first CI check). Next: the pending items of Phase 2, then Phase 3 (agent architecture) of the [roadmap](docs/ROADMAP.md).
