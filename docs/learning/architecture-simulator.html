@@ -1,0 +1,499 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>PetTransit Simulator</title>
+<!--
+  Interactive walkthrough of the PetTransit architecture. Open this file in a browser.
+  It is a learning aid, not a specification: the flow follows docs/architecture/README.md and the ADRs,
+  but class names, use case names and REST paths are illustrative until the services exist.
+  When the architecture or the event map changes, update this file in the same PR.
+  The UI is bilingual (English / Spanish): every visible string is declared with L(en, es) or a data-es attribute.
+  Fonts load from Google Fonts when online and fall back to system fonts otherwise.
+-->
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Baloo+2:wght@600;700&family=Nunito+Sans:opsz,wght@6..12,400;6..12,600;6..12,700&family=JetBrains+Mono:wght@400;600&display=swap">
+<style>
+/* Layout: a travelling scene on top, three device cards to act from, then the live architecture map beside a step-by-step trace. */
+:root{
+  --bg:#F2F5FA; --card:#FFFFFF; --ink:#17243D; --muted:#5B6880; --line:#D3DAE6; --soft:#E8EDF5;
+  --sun:#FFC93C; --sun-ink:#5A3F00; --sky:#DCEBFA; --road:#56627A; --grass:#BFE3C0;
+  --rest:#2F6FE4; --grpc:#8A4FD8; --kafka:#E0701B; --sse:#1F9D6B; --db:#55617A; --oidc:#D1447F;
+  --ana:#F0625F; --marcos:#3C7BD9; --skin:#F3C9A5; --hair:#4A2F22; --dog:#C98A4B; --dog-dark:#8A5A2B; --tag-ink:#FFFFFF;
+  --f-display:'Baloo 2','Trebuchet MS',system-ui,sans-serif;
+  --f-body:'Nunito Sans',system-ui,-apple-system,'Segoe UI',sans-serif;
+  --f-mono:'JetBrains Mono',ui-monospace,Consolas,monospace;
+}
+@media (prefers-color-scheme: dark){ :root{
+  --bg:#101725; --card:#19233A; --ink:#E9EEF8; --muted:#9BA8C0; --line:#34415C; --soft:#222E49;
+  --sun-ink:#3A2900; --sky:#1B2A47; --road:#8792AA; --grass:#27503A;
+  --rest:#6FA2FF; --grpc:#B58CF2; --kafka:#FF9A4D; --sse:#4FCB98; --db:#A3AFC6; --oidc:#F27FB0;
+  --marcos:#5B95EA; --hair:#2A1A12; --dog:#D69A5C; --tag-ink:#10182A;
+  color-scheme:dark } }
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--ink);font-family:var(--f-body);font-size:15px;line-height:1.5}
+[hidden]{display:none!important}
+.wrap{max-width:1360px;margin:0 auto;padding:20px 16px 40px;display:flex;flex-direction:column;gap:16px}
+h1,h2,h3{font-family:var(--f-display);margin:0;line-height:1.15;text-wrap:balance}
+h1{font-size:30px} h2{font-size:19px} h3{font-size:17px}
+p{margin:0}
+code,.mono{font-family:var(--f-mono);font-size:.86em}
+.top{display:flex;flex-wrap:wrap;gap:12px 24px;align-items:flex-end;justify-content:space-between}
+.top p{color:var(--muted);max-width:62ch}
+.controls{display:flex;flex-wrap:wrap;gap:10px;align-items:center}
+.controls label{display:flex;gap:6px;align-items:center;color:var(--muted);font-size:14px}
+select,button{font:inherit;color:inherit}
+select{background:var(--card);border:1px solid var(--line);border-radius:8px;padding:5px 8px}
+.btn{background:var(--card);border:1px solid var(--line);border-radius:10px;padding:7px 12px;cursor:pointer;font-weight:600}
+.btn:hover:not(:disabled){border-color:var(--ink)}
+.btn:disabled{opacity:.5;cursor:default}
+.btn.go{background:var(--sun);border-color:var(--sun);color:var(--sun-ink)}
+:focus-visible{outline:3px solid var(--rest);outline-offset:2px}
+.panel{background:var(--card);border:1px solid var(--line);border-radius:16px;padding:14px}
+.scroll-x{overflow-x:auto}
+.scene{padding:0;overflow:hidden}
+.scene svg{display:block;width:100%;min-width:640px;height:auto}
+.scene text{font-family:var(--f-body);font-size:11px;fill:var(--muted)}
+#van{transition:transform 1.4s ease-in-out}
+.states{display:flex;flex-wrap:wrap;gap:6px;align-items:center}
+.states .lbl{color:var(--muted);font-size:13px;margin-right:4px}
+.st{font-family:var(--f-mono);font-size:11.5px;padding:3px 8px;border-radius:99px;border:1px solid var(--line);color:var(--muted)}
+.st.past{background:var(--soft);color:var(--ink)}
+.st.now{background:var(--sun);border-color:var(--sun);color:var(--sun-ink);font-weight:600}
+.st.bad{background:var(--ana);border-color:var(--ana);color:#fff;font-weight:600}
+.devices{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:16px}
+.device{display:flex;flex-direction:column;gap:10px}
+.device header{display:flex;align-items:center;gap:10px}
+.avatar{width:38px;height:38px;border-radius:50%;flex:none;display:grid;place-items:center;font-family:var(--f-display);font-weight:700;color:#fff;font-size:18px}
+.device small{color:var(--muted);display:block;line-height:1.3}
+.screen{background:var(--soft);border-radius:12px;padding:10px 12px;font-size:14px;min-height:62px}
+.track{display:flex;align-items:center;margin-top:8px;font-size:11px;color:var(--muted)}
+.track i{flex:1;height:3px;background:var(--line)}
+.track i.done{background:var(--sse)}
+.track b{width:12px;height:12px;border-radius:50%;background:var(--line);flex:none}
+.track b.done{background:var(--sse)}
+.track b.here{background:var(--sun);box-shadow:0 0 0 3px var(--sse)}
+.acts{display:flex;flex-direction:column;gap:6px}
+.act{display:flex;justify-content:space-between;gap:8px;align-items:center;text-align:left;width:100%;background:var(--card);border:1px solid var(--line);border-radius:10px;padding:8px 10px;cursor:pointer;font-weight:600}
+.act span{font-weight:400;font-size:12px;color:var(--muted);text-align:right}
+.act:disabled{cursor:default;opacity:.62;font-weight:400}
+.act:hover:not(:disabled){border-color:var(--ink)}
+.act.next:not(:disabled){background:var(--sun);border-color:var(--sun);color:var(--sun-ink)}
+.act.next:not(:disabled) span{color:var(--sun-ink)}
+.check{display:flex;gap:6px;align-items:center;font-size:13px;color:var(--muted)}
+.main{display:grid;grid-template-columns:minmax(0,1fr) 380px;gap:16px;align-items:start}
+.arch{display:flex;flex-direction:column;gap:10px;min-width:0}
+.caption{min-height:24px;font-weight:600}
+.caption em{font-style:normal;color:var(--muted);font-weight:400}
+.arch svg{display:block;width:100%;min-width:700px;height:auto}
+.legend{display:flex;flex-wrap:wrap;gap:4px 14px;font-size:12.5px;color:var(--muted)}
+.legend i{display:inline-block;width:10px;height:10px;border-radius:50%;margin-right:5px}
+.n rect{fill:var(--card);stroke:var(--line);stroke-width:1.2;transition:fill .2s,stroke .2s}
+.n.svc rect,.n.gw rect{fill:var(--soft)}
+.n.box rect{fill:none;stroke-dasharray:5 4}
+.n text{font-family:var(--f-body);fill:var(--ink);font-size:13px;font-weight:700}
+.n text.s{font-size:10.5px;font-weight:400;fill:var(--muted)}
+.n.chip text{font-family:var(--f-mono);font-size:10.5px;font-weight:400}
+.n.chip rect{stroke:var(--kafka);stroke-width:1}
+.n.hot rect{stroke:var(--k,var(--ink));stroke-width:2.6;fill:var(--card)}
+.n.chip.hot rect{fill:var(--kafka)} .n.chip.hot text{fill:var(--tag-ink);font-weight:600}
+.edge{stroke:var(--line);stroke-width:1.2;fill:none}
+.edge.dash{stroke-dasharray:4 4}
+.wire{fill:none;stroke:var(--k);stroke-width:2.6;stroke-linecap:round;transition:opacity .5s}
+.wire.old{opacity:.28}
+.dot{fill:var(--k);stroke:var(--card);stroke-width:2}
+.k-rest{--k:var(--rest)} .k-grpc{--k:var(--grpc)} .k-kafka{--k:var(--kafka)} .k-sse{--k:var(--sse)} .k-db{--k:var(--db)} .k-oidc{--k:var(--oidc)}
+.trace{display:flex;flex-direction:column;gap:10px;min-width:0}
+.trace-head{display:flex;justify-content:space-between;align-items:center;gap:8px}
+#log{display:flex;flex-direction:column;gap:8px;max-height:640px;overflow-y:auto;padding-right:4px}
+.empty{color:var(--muted);font-size:14px}
+.th{font-family:var(--f-display);font-size:15px;padding-top:6px;border-top:1px solid var(--line)}
+.th:first-child{border-top:0;padding-top:0}
+.e{border-left:3px solid var(--k);padding:2px 0 2px 10px;font-size:13.5px}
+.e .w{display:flex;flex-wrap:wrap;gap:6px;align-items:center;font-family:var(--f-mono);font-size:11px;color:var(--muted);margin-bottom:2px}
+.tag{background:var(--k);color:var(--tag-ink);border-radius:5px;padding:0 6px;font-weight:600}
+.e pre{margin:6px 0 0;background:var(--soft);border-radius:8px;padding:8px;font-family:var(--f-mono);font-size:11px;line-height:1.45;overflow-x:auto;white-space:pre}
+.note{color:var(--muted);font-size:13px}
+@media (max-width:1000px){ .main{grid-template-columns:minmax(0,1fr)} .devices{grid-template-columns:minmax(0,1fr)} h1{font-size:25px} }
+@media (prefers-reduced-motion: reduce){ #van{transition:none} }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <div class="top">
+    <div>
+      <h1>PetTransit Simulator</h1>
+      <p data-es="Luna viaja de Madrid a Lisboa. Pulsa las acciones de cada persona y mira qué servicios, bases de datos y eventos se ponen en marcha por detrás.">Luna travels from Madrid to Lisbon. Trigger each person's actions and watch which services, databases and events come into play behind the scenes.</p>
+    </div>
+    <div class="controls">
+      <label for="lang"><span data-es="Idioma">Language</span>
+        <select id="lang"><option value="en">English</option><option value="es">Español</option></select>
+      </label>
+      <label for="speed"><span data-es="Velocidad">Speed</span>
+        <select id="speed"><option value="1400" data-es="Lenta">Slow</option><option value="800" selected data-es="Normal">Normal</option><option value="350" data-es="Rápida">Fast</option></select>
+      </label>
+      <label class="check" for="stepmode"><input type="checkbox" id="stepmode"> <span data-es="Paso a paso">Step by step</span></label>
+      <button class="btn go" id="next" disabled data-es="Siguiente paso">Next step</button>
+      <button class="btn" id="reset" data-es="Reiniciar">Restart</button>
+    </div>
+  </div>
+
+  <div class="panel scene scroll-x">
+    <svg viewBox="0 0 760 190" role="img" aria-label="Trip scene: Ana in Madrid, Marcos's van on the road and the destination in Lisbon">
+      <rect x="0" y="0" width="760" height="150" fill="var(--sky)"/>
+      <rect x="0" y="150" width="760" height="40" fill="var(--grass)"/>
+      <circle cx="690" cy="34" r="16" fill="var(--sun)"/>
+      <rect x="0" y="150" width="760" height="12" fill="var(--road)"/>
+      <path d="M10 156H750" stroke="var(--card)" stroke-width="1.5" stroke-dasharray="10 10" fill="none"/>
+      <g fill="var(--card)" stroke="var(--line)"><rect x="28" y="108" width="62" height="42"/><rect x="668" y="108" width="62" height="42"/></g>
+      <path d="M22 110L59 84L96 110Z" fill="var(--ana)"/><path d="M662 110L699 84L736 110Z" fill="var(--marcos)"/>
+      <rect x="52" y="126" width="14" height="24" fill="var(--road)"/><rect x="692" y="126" width="14" height="24" fill="var(--road)"/>
+      <g id="ticks"></g>
+      <path d="M460 150V118" stroke="var(--road)" stroke-width="2" fill="none"/>
+      <rect x="442" y="104" width="36" height="16" rx="3" fill="var(--card)" stroke="var(--line)"/>
+      <text x="460" y="116" text-anchor="middle">ES | PT</text>
+      <g id="ana">
+        <path d="M120 132V150M130 132V150" stroke="var(--ink)" stroke-width="4" stroke-linecap="round" fill="none"/>
+        <rect x="114" y="108" width="22" height="27" rx="9" fill="var(--ana)"/>
+        <circle cx="125" cy="98" r="9" fill="var(--skin)"/>
+        <path d="M116 98a9 9 0 0 1 18 0z" fill="var(--hair)"/><circle cx="115" cy="101" r="4" fill="var(--hair)"/>
+        <rect x="136" y="114" width="6" height="10" rx="1.5" fill="var(--ink)"/>
+        <text x="125" y="80" text-anchor="middle">Ana</text>
+      </g>
+      <g id="dogHome" transform="translate(152,128)">
+        <path d="M-6 13V22M6 13V22" stroke="var(--dog-dark)" stroke-width="3" stroke-linecap="round" fill="none"/>
+        <path d="M-10 6q-7 -5 -4 -11" stroke="var(--dog-dark)" stroke-width="2.5" stroke-linecap="round" fill="none"/>
+        <ellipse cx="0" cy="8" rx="11" ry="7" fill="var(--dog)"/><circle cx="10" cy="-2" r="6.5" fill="var(--dog)"/>
+        <ellipse cx="6" cy="-3" rx="2.5" ry="5" fill="var(--dog-dark)"/><circle cx="16" cy="-1" r="1.5" fill="var(--ink)"/><circle cx="11.5" cy="-4" r="1" fill="var(--ink)"/>
+        <text x="2" y="-14" text-anchor="middle">Luna</text>
+      </g>
+      <g id="dogDest" transform="translate(640,128)" hidden>
+        <path d="M-6 13V22M6 13V22" stroke="var(--dog-dark)" stroke-width="3" stroke-linecap="round" fill="none"/>
+        <path d="M-10 6q-7 -5 -4 -11" stroke="var(--dog-dark)" stroke-width="2.5" stroke-linecap="round" fill="none"/>
+        <ellipse cx="0" cy="8" rx="11" ry="7" fill="var(--dog)"/><circle cx="10" cy="-2" r="6.5" fill="var(--dog)"/>
+        <ellipse cx="6" cy="-3" rx="2.5" ry="5" fill="var(--dog-dark)"/><circle cx="16" cy="-1" r="1.5" fill="var(--ink)"/><circle cx="11.5" cy="-4" r="1" fill="var(--ink)"/>
+        <text x="2" y="-14" text-anchor="middle" data-es="Luna ha llegado">Luna has arrived</text>
+      </g>
+      <g id="van" style="transform:translateX(170px)">
+        <rect x="0" y="108" width="80" height="33" rx="7" fill="var(--sun)"/>
+        <rect x="10" y="113" width="26" height="14" rx="3" fill="var(--card)"/><rect x="50" y="113" width="22" height="14" rx="3" fill="var(--card)"/>
+        <g id="dogVan" hidden><circle cx="23" cy="121" r="5.5" fill="var(--dog)"/><ellipse cx="19" cy="120" rx="2" ry="4.5" fill="var(--dog-dark)"/><circle cx="25" cy="120" r="1" fill="var(--ink)"/><circle cx="28" cy="122.5" r="1.3" fill="var(--ink)"/></g>
+        <g id="marcosCab" hidden><circle cx="61" cy="121" r="5" fill="var(--skin)"/><path d="M56 120a5 5 0 0 1 10 0z" fill="var(--marcos)"/><rect x="63" y="118.5" width="6" height="1.8" fill="var(--marcos)"/></g>
+        <circle cx="18" cy="143" r="7" fill="var(--ink)"/><circle cx="62" cy="143" r="7" fill="var(--ink)"/><circle cx="18" cy="143" r="2.5" fill="var(--card)"/><circle cx="62" cy="143" r="2.5" fill="var(--card)"/>
+        <g id="alert" hidden><path d="M40 78L52 100H28Z" fill="var(--kafka)"/><rect x="39" y="85" width="2" height="8" fill="#fff"/><rect x="39" y="95" width="2" height="2" fill="#fff"/></g>
+      </g>
+      <g id="marcosStand">
+        <path d="M273 132V150M283 132V150" stroke="var(--ink)" stroke-width="4" stroke-linecap="round" fill="none"/>
+        <rect x="267" y="108" width="22" height="27" rx="9" fill="var(--marcos)"/>
+        <circle cx="278" cy="98" r="9" fill="var(--skin)"/>
+        <path d="M269 96a9 9 0 0 1 18 0z" fill="var(--sun)"/><rect x="283" y="94" width="10" height="2.6" rx="1" fill="var(--sun)"/>
+        <text x="278" y="80" text-anchor="middle" id="marcosLbl">Marcos</text>
+      </g>
+    </svg>
+  </div>
+
+  <div class="states" id="states" aria-live="polite"></div>
+
+  <div class="devices">
+    <section class="panel device">
+      <header><div class="avatar" style="background:var(--ana)">A</div><div><h3 data-es="Ana, clienta">Ana, customer</h3><small data-es="App Android · rol CUSTOMER">Android app · role CUSTOMER</small></div></header>
+      <div class="screen" id="scr-cust"></div>
+      <div class="acts" data-actor="cust"></div>
+      <label class="check" for="failpay"><input type="checkbox" id="failpay"> <span data-es="Forzar que el pago falle">Force the payment to fail</span></label>
+    </section>
+    <section class="panel device">
+      <header><div class="avatar" style="background:var(--marcos)">M</div><div><h3 data-es="Marcos, transportista">Marcos, carrier</h3><small data-es="App Android · rol CARRIER">Android app · role CARRIER</small></div></header>
+      <div class="screen" id="scr-carr"></div>
+      <div class="acts" data-actor="carr"></div>
+    </section>
+    <section class="panel device">
+      <header><div class="avatar" style="background:var(--db)">S</div><div><h3 data-es="Sara, administradora">Sara, administrator</h3><small data-es="Web Angular · rol ADMIN">Angular web · role ADMIN</small></div></header>
+      <div class="screen" id="scr-adm"></div>
+      <div class="acts" data-actor="adm"></div>
+    </section>
+  </div>
+
+  <div class="main">
+    <section class="panel arch">
+      <h2 data-es="Lo que pasa por detrás">Behind the scenes</h2>
+      <div class="caption" id="caption" aria-live="polite"></div>
+      <div class="scroll-x"><svg id="map" viewBox="0 0 760 486" role="img" aria-label="PetTransit architecture map showing the path of each request"></svg></div>
+      <div class="legend">
+        <span><i style="background:var(--oidc)"></i><span data-es="Login OIDC">OIDC login</span></span><span><i style="background:var(--rest)"></i>REST</span><span><i style="background:var(--grpc)"></i>gRPC</span>
+        <span><i style="background:var(--db)"></i><span data-es="Base de datos">Database</span></span><span><i style="background:var(--kafka)"></i><span data-es="Evento Kafka">Kafka event</span></span><span><i style="background:var(--sse)"></i><span data-es="SSE en vivo">Live SSE</span></span>
+      </div>
+    </section>
+    <section class="panel trace">
+      <div class="trace-head"><h2 data-es="Traza paso a paso">Step-by-step trace</h2><button class="btn" id="clear" data-es="Vaciar">Clear</button></div>
+      <div id="log"></div>
+      <p class="note" data-es="Los nombres de clases son ilustrativos: el proyecto aún no tiene código. El flujo sigue <code>docs/architecture</code> y los ADRs.">Class names are illustrative: the project has no code yet. The flow follows <code>docs/architecture</code> and the ADRs.</p>
+    </section>
+  </div>
+</div>
+
+<script>
+/* Bilingual text: L(en, es) resolves to the current language every time it is turned into a string. */
+let LANG='en';
+const L=(en,es)=>({toString:()=>LANG==='es'?es:en});
+const $=s=>document.querySelector(s), NS='http://www.w3.org/2000/svg';
+const PLACES=['Madrid','Mérida','Badajoz','Évora',L('Lisbon','Lisboa')];
+const STATES=['REQUESTED','QUOTED','PAYMENT_PENDING','CONFIRMED','IN_TRANSIT','DELIVERED','COMPLETED'];
+const NAME={cust:'Ana',carr:'Marcos',adm:'Sara'};
+const SV=['account','pet','booking','payment','tracking','notification'];
+const DBN={account:'PostgreSQL',pet:'PostgreSQL + MinIO',booking:'PostgreSQL',payment:'PostgreSQL',tracking:'MongoDB',notification:'MongoDB'};
+const TOPICS=[['carrier.verified',20,122],['booking.quote-accepted',150,161],['payment.completed',319,128],['payment.failed',455,108],['booking.confirmed',571,128],
+              ['trip.positions',20,108,1],['trip.started',136,95,1],['trip.incident-reported',239,161,1],['trip.delivered',408,108,1]];
+const ND={cust:{x:20,y:20,w:160,h:44,t:L("Ana's app",'App de Ana'),s:L('Android · customer','Android · clienta')},adm:{x:215,y:20,w:150,h:44,t:L("Sara's web",'Web de Sara'),s:'Angular · admin'},
+  carr:{x:400,y:20,w:160,h:44,t:L("Marcos's app",'App de Marcos'),s:L('Android · carrier','Android · transportista')},
+  gw:{x:20,y:110,w:540,h:44,t:'API Gateway',s:L('Validates JWT · rate limiting · routes','Valida JWT · rate limiting · enruta'),c:'gw'},
+  kc:{x:590,y:110,w:150,h:44,t:'Keycloak',s:'OAuth2 / OIDC'},kafka:{x:10,y:370,w:740,h:104,c:'box'}};
+SV.forEach((s,i)=>{const x=10+i*127;ND[s]={x,y:220,w:104,h:48,t:s,s:'service',c:'svc'};ND[s+'db']={x,y:290,w:80,h:28,s:DBN[s],c:'db'};});
+
+function S0(){return{carrier:0,pet:false,booking:null,progress:-1,sub:false,incident:false,bad:false,logged:{},
+  msg:{cust:L('Ana wants to send her dog Luna from Madrid to Lisbon.','Ana quiere enviar a su perra Luna de Madrid a Lisboa.'),
+       carr:L('Marcos owns an adapted van and wants to transport pets.','Marcos tiene una furgoneta adaptada y quiere transportar mascotas.'),
+       adm:L('Sara reviews the paperwork of new carriers.','Sara revisa la documentación de los transportistas nuevos.')}};}
+let S=S0(),busy=false,waiter=null,lastWire=null;
+const IDLE=()=>`<em>${L('Press a highlighted action to start.','Pulsa una acción resaltada para empezar.')}</em>`;
+let cap=IDLE;
+function setCap(f){cap=f;$('#caption').innerHTML=f();}
+function setEmpty(en,es){$('#log').innerHTML=`<p class="empty" data-es="${es}">${en}</p>`;applyStatic();}
+const EMPTY=['Every hop will show up here: who runs it, in which layer and why.','Aquí aparecerá cada salto: quién lo ejecuta, en qué capa y por qué.'];
+
+/* ---------- architecture map ---------- */
+function buildMap(){
+  const m=$('#map');let h='';
+  const cx=n=>ND[n].x+ND[n].w/2;
+  ['cust','adm','carr'].forEach(c=>h+=`<path class="edge" d="M${cx(c)} 64V110"/>`);
+  SV.slice(0,5).forEach(s=>h+=`<path class="edge" d="M${Math.min(cx(s),544)} 154L${cx(s)} 220"/>`);
+  SV.forEach(s=>{h+=`<path class="edge" d="M${ND[s].x+40} 268V290"/>`; if(s!=='pet')h+=`<path class="edge dash" d="M${ND[s].x+91} 268V370"/>`;});
+  h+=`<path class="edge dash" d="${grpcPath()}"/><text x="258" y="186" text-anchor="middle" style="font:10.5px var(--f-mono);fill:var(--muted)">gRPC</text>`;
+  for(const id in ND){const n=ND[id];
+    h+=`<g class="n ${n.c||''}" id="n-${id}"><rect x="${n.x}" y="${n.y}" width="${n.w}" height="${n.h}" rx="${n.c==='db'?5:9}"/>`;
+    if(id==='kafka')h+=`<text x="22" y="390">Kafka + Schema Registry</text>`;
+    else if(n.c==='db')h+=`<text class="s" x="${n.x+n.w/2}" y="${n.y+18}" text-anchor="middle">${n.s}</text>`;
+    else h+=`<text x="${n.x+n.w/2}" y="${n.y+n.h/2-3}" text-anchor="middle">${n.t}</text><text class="s" x="${n.x+n.w/2}" y="${n.y+n.h/2+12}" text-anchor="middle">${n.s}</text>`;
+    h+=`</g>`;}
+  TOPICS.forEach(([t,x,w,r])=>{const y=r?436:402;h+=`<g class="n chip" id="t-${t}"><rect x="${x}" y="${y}" width="${w}" height="24" rx="12"/><text x="${x+w/2}" y="${y+16}" text-anchor="middle">${t}</text></g>`;});
+  h+=`<g id="fx"></g>`;m.innerHTML=h;lastWire=null;
+  $('#ticks').innerHTML=PLACES.map((p,i)=>`<circle cx="${210+i*100}" cy="156" r="3.5" fill="var(--sun)"/><text x="${210+i*100}" y="180" text-anchor="middle">${p}</text>`).join('');
+}
+function grpcPath(){const b=ND.booking,p=ND.pet;return `M${b.x+24} 220Q${(b.x+24+p.x+p.w-24)/2} 176 ${p.x+p.w-24} 220`;}
+function pathFor(h){
+  const a=ND[h.f],b=ND[h.t],cx=n=>n.x+n.w/2;
+  if(h.k==='grpc')return grpcPath();
+  if(h.k==='db')return `M${a.x+40} 268V290`;
+  if(h.t==='kafka')return `M${a.x+91} 268V370`;
+  if(h.f==='kafka')return `M${b.x+91} 370V268`;
+  const pt=(n,o)=>{const up=o.y<n.y;return[n===ND.gw?Math.max(36,Math.min(544,cx(o))):cx(n),up?n.y:n.y+n.h];};
+  const p1=pt(a,b),p2=pt(b,a);return `M${p1[0]} ${p1[1]}L${p2[0]} ${p2[1]}`;
+}
+const sleep=ms=>new Promise(r=>setTimeout(r,ms));
+function speed(){return matchMedia('(prefers-reduced-motion: reduce)').matches?60:+$('#speed').value;}
+async function playHop(h){
+  const fx=$('#fx');if(lastWire){lastWire.classList.add('old');const w=lastWire;setTimeout(()=>w.remove(),2500);}
+  document.querySelectorAll('.n.hot').forEach(e=>e.classList.remove('hot','k-rest','k-grpc','k-kafka','k-sse','k-db','k-oidc'));
+  const wire=document.createElementNS(NS,'path');wire.setAttribute('d',pathFor(h));wire.setAttribute('class','wire k-'+h.k);fx.appendChild(wire);lastWire=wire;
+  const dot=document.createElementNS(NS,'circle');dot.setAttribute('r',7);dot.setAttribute('class','dot k-'+h.k);fx.appendChild(dot);
+  const hot=[h.f,h.t].map(i=>$('#n-'+i));if(h.topic)hot.push(document.getElementById('t-'+h.topic));
+  hot.forEach(e=>e&&e.classList.add('hot','k-'+h.k));
+  const len=wire.getTotalLength(),dur=speed(),t0=performance.now();
+  await new Promise(res=>{(function f(now){const t=Math.min(1,(now-t0)/dur),p=wire.getPointAtLength(len*t);dot.setAttribute('cx',p.x);dot.setAttribute('cy',p.y);t<1?requestAnimationFrame(f):res();})(t0);});
+  dot.remove();
+}
+
+/* ---------- hop builders ---------- */
+const login=a=>S.logged[a]?[]:[{f:a,t:'kc',k:'oidc',cap:L('Sign-in','Inicio de sesión'),w:'keycloak',
+  x:L(`${NAME[a]} signs in with <b>Authorization Code + PKCE</b>. Keycloak checks the credentials and returns a signed JWT carrying the role. The app sends it with every request.`,
+      `${NAME[a]} inicia sesión con <b>Authorization Code + PKCE</b>. Keycloak comprueba sus credenciales y devuelve un JWT firmado con su rol. La app lo enviará en cada petición.`),fx(){S.logged[a]=true;}}];
+const rest=(a,req,svc,w,x,code,fx)=>[
+  {f:a,t:'gw',k:'rest',cap:req,w:'api-gateway',x:L(`<code>${req}</code> arrives with the JWT in the <code>Authorization</code> header. The gateway checks signature and expiry, applies rate limiting and routes to ${svc}-service.`,
+    `Llega <code>${req}</code> con el JWT en la cabecera <code>Authorization</code>. El gateway comprueba firma y caducidad, aplica rate limiting y enruta a ${svc}-service.`)},
+  {f:'gw',t:svc,k:'rest',cap:req,w:`${svc}-service · ${w}`,x,code,fx}];
+const db=(svc,x,code,fx)=>({f:svc,t:svc+'db',k:'db',cap:DBN[svc],w:`${svc}-service · adapter.out.persistence`,x,code,fx});
+const pub=(svc,topic,key)=>({f:svc,t:'kafka',topic,k:'kafka',cap:topic,w:`${svc}-service · outbox relay`,
+  x:L(`The relay reads the pending row from the <code>outbox</code> table and publishes <code>${topic}</code>: Avro validated against the Schema Registry, key <code>${key}</code> to keep per-entity ordering. Delivery is <em>at least once</em>.`,
+      `El relay lee la fila pendiente de la tabla <code>outbox</code> y publica <code>${topic}</code>: Avro validado contra el Schema Registry, clave <code>${key}</code> para conservar el orden por entidad. Entrega <em>at-least-once</em>.`)});
+const sub=(topic,svc,x,code,fx)=>({f:'kafka',t:svc,topic,k:'kafka',cap:topic,w:`${svc}-service · adapter.in.messaging`,x,code,fx});
+const push=(topic,who,text)=>[sub(topic,'notification',L('Consumes the event with its own consumer group and decides whom to notify. Had the service been down, it would catch up when it came back.',
+    'Consume el evento con su propio consumer group y decide a quién avisar. Si el servicio hubiera estado caído, se pondría al día al volver.')),
+  db('notification',L('Stores the notification in the history (a MongoDB document) and sends it as a push through FCM.','Guarda la notificación en el historial (documento MongoDB) y la envía como push por FCM.'),null,()=>who.forEach(a=>S.msg[a]=text))];
+const OUTBOX=`@Transactional
+void handle(cmd) {
+  aggregate.apply(cmd);        // state change
+  repository.save(aggregate);
+  outbox.save(integrationEvent); // same transaction
+}`;
+const IDEMP=`if (processedEvents.exists(event.eventId())) return; // duplicate
+useCase.handle(event);
+processedEvents.save(event.eventId()); // same transaction`;
+const WEBAPP='adapter.in.web → application';
+const NEED_TRIP=L('The trip must be in progress','El viaje debe estar en curso');
+
+/* ---------- actions ---------- */
+const ACTIONS=[
+{id:'c_register',actor:'carr',label:L('Sign up as a carrier','Registrarse como transportista'),can:()=>S.carrier===0,done:()=>S.carrier>0,need:'',hops:()=>[...login('carr'),
+  ...rest('carr','POST /carriers','account',WEBAPP,L('The REST controller validates the body against the OpenAPI contract and calls the <code>RegisterCarrier</code> use case. The domain creates the <code>Carrier</code> aggregate in state <code>PENDING_VERIFICATION</code>.',
+    'El controlador REST valida el cuerpo contra el contrato OpenAPI y llama al caso de uso <code>RegisterCarrier</code>. El dominio crea el agregado <code>Carrier</code> en estado <code>PENDING_VERIFICATION</code>.'),
+  `Carrier carrier = Carrier.register(userId, profile, vehicle);\n// domain: no Spring, no JPA`),
+  db('account',L("Stores Marcos's profile and vehicle. No event is published yet: nobody else needs to know until he is verified.",'Guarda el perfil y el vehículo de Marcos. Todavía no se publica ningún evento: nadie más necesita saberlo hasta que esté verificado.'),null,
+    ()=>{S.carrier=1;S.msg.carr=L('Account created. Waiting for an administrator to verify your paperwork.','Cuenta creada. Pendiente de que un administrador verifique tu documentación.');S.msg.adm=L('New carrier to verify: Marcos.','Nuevo transportista por verificar: Marcos.');})]},
+{id:'a_verify',actor:'adm',label:L('Verify Marcos','Verificar a Marcos'),can:()=>S.carrier===1,done:()=>S.carrier===2,need:L('Marcos must sign up first','Marcos debe registrarse'),hops:()=>[...login('adm'),
+  ...rest('adm','POST /carriers/{id}/verification','account',WEBAPP,L('Checks that the JWT carries the <code>ADMIN</code> role and runs <code>VerifyCarrier</code>. The aggregate moves to <code>VERIFIED</code> and raises the <code>CarrierVerified</code> domain event.',
+    'Comprueba que el JWT trae el rol <code>ADMIN</code> y ejecuta <code>VerifyCarrier</code>. El agregado pasa a <code>VERIFIED</code> y genera el evento de dominio <code>CarrierVerified</code>.')),
+  db('account',L('<b>Transactional Outbox:</b> the new state and a row in <code>outbox</code> are saved in the same transaction. There is never state without its event, nor an event without its state.',
+    '<b>Transactional Outbox:</b> en la misma transacción se guarda el nuevo estado y una fila en <code>outbox</code>. Así nunca hay estado sin evento ni evento sin estado.'),OUTBOX,()=>{S.carrier=2;S.msg.adm=L('Marcos is verified.','Marcos está verificado.');}),
+  pub('account','carrier.verified','carrierId'),
+  sub('carrier.verified','booking',L('<b>Idempotent consumer:</b> if the same event arrives twice, the second one is ignored. Booking adds Marcos to its <b>local replica</b> of verified carriers.',
+    '<b>Consumidor idempotente:</b> si el mismo evento llega dos veces, la segunda se ignora. Booking apunta a Marcos en su <b>réplica local</b> de transportistas verificados.'),IDEMP),
+  db('booking',L('Stores the replica. When Marcos sends a quote, booking will not need to call account: it already knows.','Guarda la réplica. Cuando Marcos envíe un presupuesto, booking no tendrá que llamar a account: ya lo sabe.'),null,
+    ()=>{S.msg.carr=L('Verified. You can now send quotes.','Verificado. Ya puedes enviar presupuestos.');})]},
+{id:'u_pet',actor:'cust',label:L('Register Luna','Registrar a Luna'),can:()=>!S.pet,done:()=>S.pet,need:'',hops:()=>[...login('cust'),
+  ...rest('cust','POST /pets','pet',WEBAPP,L('Runs <code>RegisterPet</code>. The service records Ana as the owner (the JWT <code>sub</code>): later on, only she will be able to see Luna.',
+    'Ejecuta <code>RegisterPet</code>. El servicio anota que la dueña es Ana (el <code>sub</code> del JWT): más adelante solo ella podrá ver a Luna.')),
+  db('pet',L("Luna's data goes to PostgreSQL and her health record (a PDF) to the MinIO object store.",'Los datos de Luna van a PostgreSQL y su cartilla sanitaria (un PDF) al almacén de objetos MinIO.'),null,
+    ()=>{S.pet=true;S.msg.cust=L('Luna is registered, with her health record.','Luna está registrada, con su cartilla sanitaria.');})]},
+{id:'u_request',actor:'cust',label:L('Publish request Madrid → Lisbon','Publicar solicitud Madrid → Lisboa'),can:()=>S.pet&&!S.booking,done:()=>!!S.booking,need:L('Register Luna first','Registra antes a Luna'),hops:()=>[...login('cust'),
+  ...rest('cust','POST /transport-requests','booking',WEBAPP,L('Runs <code>PublishTransportRequest</code>. Before creating the request it needs to know <em>right now</em> whether Luna exists and may travel to Portugal.',
+    'Ejecuta <code>PublishTransportRequest</code>. Antes de crear la solicitud necesita saber <em>ahora mismo</em> si Luna existe y puede viajar a Portugal.')),
+  {f:'booking',t:'pet',k:'grpc',cap:'ValidatePet (gRPC)',w:'booking-service → pet-service',
+   x:L("The only synchronous call between services: <b>gRPC</b> with Protobuf. It is protected by a timeout, bounded retries and a circuit breaker (Resilience4j). It returns a snapshot of Luna's data.",
+       'La única llamada síncrona entre servicios: <b>gRPC</b> con Protobuf. Va protegida con timeout, reintentos acotados y circuit breaker (Resilience4j). Devuelve una foto de los datos de Luna.'),
+   code:`PetSnapshot pet = petGateway.validate(petId, "PT");\n// port in the domain, gRPC adapter outside`},
+  db('pet',L("pet-service reads Luna's data and the travel requirements of the destination country, then replies.",'pet-service lee los datos de Luna y los requisitos de viaje del país de destino, y responde.')),
+  db('booking',L('Stores the request with the snapshot of Luna inside. State: <code>REQUESTED</code>.','Guarda la solicitud con la foto de Luna dentro. Estado: <code>REQUESTED</code>.'),null,
+    ()=>{S.booking='REQUESTED';S.msg.cust=L('Request published. Waiting for quotes.','Solicitud publicada. Esperando presupuestos.');if(S.carrier===2)S.msg.carr=L('New request: Luna, Madrid → Lisbon.','Nueva solicitud: Luna, Madrid → Lisboa.');})]},
+{id:'c_quote',actor:'carr',label:L('Send a €180 quote','Enviar presupuesto de 180 €'),can:()=>S.carrier===2&&S.booking==='REQUESTED',done:()=>STATES.indexOf(S.booking)>0,need:L('Marcos verified and a request published','Marcos verificado y solicitud publicada'),hops:()=>[...login('carr'),
+  ...rest('carr','POST /transport-requests/{id}/quotes','booking',WEBAPP,L('Runs <code>SubmitQuote</code>. It checks its local replica to confirm Marcos is verified, without calling account-service.',
+    'Ejecuta <code>SubmitQuote</code>. Consulta su réplica local para confirmar que Marcos está verificado, sin llamar a account-service.')),
+  db('booking',L('Stores the quote. State: <code>QUOTED</code>.','Guarda el presupuesto. Estado: <code>QUOTED</code>.'),null,
+    ()=>{S.booking='QUOTED';S.msg.cust=L('Marcos offers to take Luna for €180.','Marcos se ofrece a llevar a Luna por 180 €.');S.msg.carr=L('Quote sent. Waiting for Ana.','Presupuesto enviado. Esperando a Ana.');})]},
+{id:'u_accept',actor:'cust',label:L('Accept and pay','Aceptar y pagar'),can:()=>S.booking==='QUOTED',done:()=>STATES.indexOf(S.booking)>2,need:L('A quote is needed','Hace falta un presupuesto'),hops:()=>{const fail=$('#failpay').checked;return[...login('cust'),
+  ...rest('cust','POST /quotes/{id}/acceptance','booking',WEBAPP,L("Runs <code>AcceptQuote</code>. A <b>choreographed saga</b> starts here: nobody directs the process, each service reacts to the previous one's event.",
+    'Ejecuta <code>AcceptQuote</code>. Aquí empieza una <b>saga coreografiada</b>: nadie dirige el proceso, cada servicio reacciona al evento del anterior.')),
+  db('booking',L('State <code>ACCEPTED</code> → <code>PAYMENT_PENDING</code>, plus the <code>outbox</code> row. Ana gets her response immediately; the payment happens afterwards.',
+    'Estado <code>ACCEPTED</code> → <code>PAYMENT_PENDING</code>, más la fila en <code>outbox</code>. La respuesta a Ana es inmediata; el pago ocurre después.'),OUTBOX,
+    ()=>{S.bad=false;S.booking='PAYMENT_PENDING';S.msg.cust=L('Payment in progress…','Pago en curso…');}),
+  pub('booking','booking.quote-accepted','bookingId'),
+  sub('booking.quote-accepted','payment',L('payment-service learns there is something to charge. It checks idempotency and runs <code>ChargeBooking</code> against the simulated payment gateway.',
+    'payment-service se entera de que hay algo que cobrar. Comprueba la idempotencia y ejecuta <code>ChargeBooking</code> contra la pasarela de pago simulada.'),IDEMP),
+  ...(fail?[
+    db('payment',L('The gateway rejects the charge. The failed attempt is stored together with its event in <code>outbox</code>.','La pasarela rechaza el cargo. Se guarda el intento fallido junto con su evento en <code>outbox</code>.')),
+    pub('payment','payment.failed','bookingId'),
+    sub('payment.failed','booking',L('<b>Compensation:</b> booking undoes its part of the saga.','<b>Compensación:</b> booking deshace su parte de la saga.'),null,()=>{S.bad=true;}),
+    db('booking',L('State <code>PAYMENT_FAILED</code> → <code>QUOTED</code>: Ana may retry the payment.','Estado <code>PAYMENT_FAILED</code> → <code>QUOTED</code>: Ana puede reintentar el pago.'),null,
+      ()=>{S.booking='QUOTED';S.msg.cust=L('The payment failed. You can try again.','El pago ha fallado. Puedes volver a intentarlo.');})
+  ]:[
+    db('payment',L('Charge accepted. The payment and its event are stored in <code>outbox</code>, in the same transaction.','Cargo aceptado. Se guarda el pago y su evento en <code>outbox</code>, en la misma transacción.')),
+    pub('payment','payment.completed','bookingId'),
+    sub('payment.completed','booking',L('The saga continues: booking confirms the booking.','La saga continúa: booking confirma la reserva.'),IDEMP),
+    db('booking',L('State: <code>CONFIRMED</code>, plus a new event in <code>outbox</code>.','Estado: <code>CONFIRMED</code>, más un nuevo evento en <code>outbox</code>.'),null,()=>{S.booking='CONFIRMED';}),
+    pub('booking','booking.confirmed','bookingId'),
+    sub('booking.confirmed','tracking',L('Two services listen to the same event, each at its own pace. tracking-service creates the trip (<code>Trip</code>) for the booking.',
+      'Dos servicios escuchan el mismo evento, cada uno a su ritmo. tracking-service crea el viaje (<code>Trip</code>) para la reserva.')),
+    db('tracking',L('Stores the trip as a MongoDB document, with an empty timeline.','Guarda el viaje como un documento MongoDB, con su línea de tiempo vacía.')),
+    ...push('booking.confirmed',['cust','carr'],L('Booking confirmed. Marcos will pick Luna up in Madrid.','Reserva confirmada. Marcos recogerá a Luna en Madrid.'))
+  ])];}},
+{id:'c_start',actor:'carr',label:L('Pick Luna up and start the trip','Recoger a Luna e iniciar viaje'),can:()=>S.booking==='CONFIRMED',done:()=>STATES.indexOf(S.booking)>3,need:L('The booking must be confirmed','La reserva debe estar confirmada'),hops:()=>[...login('carr'),
+  ...rest('carr','POST /trips/{id}/start','tracking',WEBAPP,L('Runs <code>StartTrip</code>. It checks that the carrier in the JWT is the one assigned to the trip.','Ejecuta <code>StartTrip</code>. Comprueba que el transportista del JWT es el asignado al viaje.')),
+  db('tracking',L('Adds "pickup in Madrid" to the trip timeline and writes the event to its outbox.','Añade "recogida en Madrid" a la línea de tiempo del viaje y escribe el evento en su outbox.'),null,()=>{S.progress=0;}),
+  pub('tracking','trip.started','tripId'),
+  sub('trip.started','booking',L('booking advances its state machine on learning that the trip has started.','booking avanza su máquina de estados al enterarse de que el viaje ha empezado.'),IDEMP),
+  db('booking',L('State: <code>IN_TRANSIT</code>.','Estado: <code>IN_TRANSIT</code>.'),null,()=>{S.booking='IN_TRANSIT';}),
+  ...push('trip.started',['cust'],L('Luna is on her way. You can follow her live.','Luna ya va de camino. Puedes seguirla en directo.'))]},
+{id:'c_gps',actor:'carr',label:L('Send a batch of GPS positions','Enviar lote de posiciones GPS'),can:()=>S.booking==='IN_TRANSIT'&&S.progress<3,done:()=>false,need:()=>S.progress>=3?L('Luna is about to reach Lisbon','Luna está llegando a Lisboa'):NEED_TRIP,hops:()=>[...login('carr'),
+  ...rest('carr','POST /trips/{id}/positions','tracking',L('adapter.in.web (ingestion)','adapter.in.web (ingesta)'),L("Marcos's phone takes a position every 10 s and sends them in batches. Without coverage it buffers them and resends later. Ingestion only validates and enqueues: it has to be very fast.",
+    'El móvil de Marcos toma una posición cada 10 s y las envía en lotes. Sin cobertura las guarda y las reenvía después. La ingesta solo valida y encola: tiene que ser muy rápida.')),
+  {f:'tracking',t:'kafka',topic:'trip.positions',k:'kafka',cap:'trip.positions',w:L('tracking-service · producer','tracking-service · productor'),
+   x:L('Publishes the batch to <code>trip.positions</code> with key <code>tripId</code>. Kafka decouples receiving positions from storing and broadcasting them.',
+       'Publica el lote en <code>trip.positions</code> con clave <code>tripId</code>. Kafka desacopla recibir posiciones de guardarlas y difundirlas.')},
+  sub('trip.positions','tracking',L('The same service consumes its own topic, at its own pace, to process the positions.','El mismo servicio consume su propio topic, a su ritmo, para procesar las posiciones.')),
+  db('tracking',L('Inserts the positions into a <b>time-series</b> collection with a geospatial index and a TTL so they expire on their own.','Inserta las posiciones en una colección <b>time-series</b> con índice geoespacial y TTL para que caduquen solas.'),null,
+    ()=>{S.progress++;const p=PLACES[S.progress];S.msg.carr=L(`Positions sent. Passing through ${p}.`,`Posiciones enviadas. Pasando por ${p}.`);}),
+  ...(S.sub?[{f:'tracking',t:'gw',k:'sse',cap:'event: position',w:'tracking-service · adapter.in.web (SSE)',x:L('Because Ana keeps the SSE connection open, the server pushes the new position without her asking.','Como Ana tiene abierta la conexión SSE, el servidor le empuja la nueva posición sin que ella pregunte.')},
+    {f:'gw',t:'cust',k:'sse',cap:'event: position',w:L("api-gateway → Ana's app",'api-gateway → app de Ana'),x:L("The gateway keeps the connection open and forwards the event. Ana's map moves by itself.",'El gateway mantiene la conexión abierta y reenvía el evento. El mapa de Ana se mueve solo.'),
+     fx(){const p=PLACES[S.progress];S.msg.cust=L(`Luna is passing through ${p}.`,`Luna va por ${p}.`);}}]:[])]},
+{id:'u_where',actor:'cust',label:L('Where is Luna?','¿Dónde está Luna?'),can:()=>S.booking==='IN_TRANSIT'&&!S.sub,done:()=>S.sub,need:NEED_TRIP,hops:()=>[...login('cust'),
+  ...rest('cust','GET /trips/{id}/live','tracking','adapter.in.web (SSE)',L('Ana opens the map. The request asks for <code>text/event-stream</code>: this is <b>Server-Sent Events</b>, an HTTP connection that stays open. tracking checks that the trip belongs to one of her bookings.',
+    'Ana abre el mapa. La petición pide <code>text/event-stream</code>: es <b>Server-Sent Events</b>, una conexión HTTP que se queda abierta. tracking comprueba que el viaje es de una reserva suya.'),
+  `@GetMapping(path = "/trips/{id}/live",\n    produces = TEXT_EVENT_STREAM_VALUE)\nSseEmitter live(@PathVariable TripId id) { ... }`),
+  db('tracking',L('Reads the last known position and the trip timeline to draw the map from the start.','Lee la última posición conocida y la línea de tiempo del viaje para pintar el mapa desde el principio.')),
+  {f:'tracking',t:'gw',k:'sse',cap:'event: position',w:'tracking-service · SSE',x:L('Sends the first event with the current position. From now on, every GPS batch it processes travels over this same connection.',
+    'Envía el primer evento con la posición actual. A partir de aquí, cada lote de GPS que procese viajará por esta misma conexión.')},
+  {f:'gw',t:'cust',k:'sse',cap:'event: position',w:L("api-gateway → Ana's app",'api-gateway → app de Ana'),x:L('Ana sees Luna on the map. If the connection drops, SSE reconnects by itself.','Ana ve a Luna en el mapa. Si la conexión se corta, SSE reconecta sola.'),
+   fx(){S.sub=true;const p=PLACES[S.progress];S.msg.cust=L(`Luna is passing through ${p}. Following her live.`,`Luna va por ${p}. Siguiéndola en directo.`);}}]},
+{id:'c_incident',actor:'carr',label:L('Report a stop at the border','Avisar de parada en la frontera'),can:()=>S.booking==='IN_TRANSIT'&&!S.incident,done:()=>S.incident,need:NEED_TRIP,hops:()=>[...login('carr'),
+  ...rest('carr','POST /trips/{id}/incidents','tracking',WEBAPP,L('Runs <code>ReportIncident</code>: a document check at the border.','Ejecuta <code>ReportIncident</code>: control de documentación en la frontera.')),
+  db('tracking',L('Adds the incident to the trip timeline. Each entry in the document has its own shape, which is why it fits MongoDB.','Añade la incidencia a la línea de tiempo del viaje. Cada entrada del documento tiene su propia forma, por eso encaja en MongoDB.'),null,()=>{S.incident=true;}),
+  pub('tracking','trip.incident-reported','tripId'),
+  sub('trip.incident-reported','booking',L('booking records the incident on the booking. The state remains <code>IN_TRANSIT</code>.','booking registra la incidencia en la reserva. El estado sigue siendo <code>IN_TRANSIT</code>.'),IDEMP),
+  ...push('trip.incident-reported',['cust'],L("Stop at the border: Luna's documents are being checked. All in order.",'Parada en la frontera: están revisando la documentación de Luna. Todo en orden.'))]},
+{id:'c_deliver',actor:'carr',label:L('Deliver Luna in Lisbon','Entregar a Luna en Lisboa'),can:()=>S.booking==='IN_TRANSIT',done:()=>STATES.indexOf(S.booking)>4,need:NEED_TRIP,hops:()=>[...login('carr'),
+  ...rest('carr','POST /trips/{id}/delivery','tracking',WEBAPP,L('Runs <code>DeliverTrip</code> and closes the trip.','Ejecuta <code>DeliverTrip</code> y cierra el viaje.')),
+  db('tracking',L('Adds "delivery in Lisbon" to the timeline and writes the event to its outbox.','Añade "entrega en Lisboa" a la línea de tiempo y escribe el evento en su outbox.'),null,()=>{S.progress=4;}),
+  pub('tracking','trip.delivered','tripId'),
+  sub('trip.delivered','booking',L('booking advances the booking state.','booking avanza el estado de la reserva.'),IDEMP),
+  db('booking',L('State: <code>DELIVERED</code>.','Estado: <code>DELIVERED</code>.'),null,()=>{S.booking='DELIVERED';S.msg.carr=L('Luna delivered. Good job.','Luna entregada. Buen trabajo.');}),
+  ...push('trip.delivered',['cust'],L('Luna has arrived in Lisbon safe and sound.','Luna ha llegado a Lisboa sana y salva.'))]},
+{id:'u_rate',actor:'cust',label:L('Confirm and rate the trip','Confirmar y valorar el viaje'),can:()=>S.booking==='DELIVERED',done:()=>S.booking==='COMPLETED',need:L('Luna must have arrived','Luna debe haber llegado'),hops:()=>[...login('cust'),
+  ...rest('cust','POST /bookings/{id}/completion','booking',WEBAPP,L("Runs <code>CompleteBooking</code> with Ana's rating. It checks that the booking is hers.",'Ejecuta <code>CompleteBooking</code> con la valoración de Ana. Comprueba que la reserva es suya.')),
+  db('booking',L('Final state: <code>COMPLETED</code>.','Estado final: <code>COMPLETED</code>.'),null,
+    ()=>{S.booking='COMPLETED';S.msg.cust=L('Trip closed. You rated Marcos 5 stars.','Viaje cerrado. Has valorado a Marcos con 5 estrellas.');})]}
+];
+
+/* ---------- render ---------- */
+function render(){
+  const next=ACTIONS.find(a=>a.can());
+  document.querySelectorAll('.acts').forEach(box=>{box.innerHTML='';
+    ACTIONS.filter(a=>a.actor===box.dataset.actor).forEach(a=>{const ok=a.can()&&!busy,b=document.createElement('button');
+      b.className='act'+(a===next?' next':'');b.disabled=!ok;
+      const hint=a.can()?'':(a.done()?L('Done','Hecho'):(typeof a.need==='function'?a.need():a.need));
+      b.innerHTML=`${a.label}<span>${hint}</span>`;b.onclick=()=>run(a);box.appendChild(b);});});
+  for(const a of ['cust','carr','adm'])$('#scr-'+a).textContent=String(S.msg[a]);
+  if(S.sub&&S.progress>=0){const t=document.createElement('div');t.className='track';
+    t.innerHTML=PLACES.map((p,i)=>(i?`<i class="${i<=S.progress?'done':''}"></i>`:'')+`<b class="${i<S.progress?'done':i===S.progress?'here':''}" title="${p}"></b>`).join('');$('#scr-cust').appendChild(t);}
+  const idx=STATES.indexOf(S.booking);
+  $('#states').innerHTML=`<span class="lbl">${L('Booking state','Estado de la reserva')}</span>`+(S.booking?STATES.map((s,i)=>`<span class="st ${i<idx?'past':i===idx?'now':''}">${s}</span>`).join('')+(S.bad?'<span class="st bad">PAYMENT_FAILED</span>':''):`<span class="st">${L('no request yet','sin solicitud todavía')}</span>`);
+  const moving=S.progress>=0&&S.progress<4;
+  $('#van').style.transform=`translateX(${170+Math.max(0,S.progress)*100}px)`;
+  $('#dogHome').hidden=S.progress>=0;$('#dogVan').hidden=!moving;$('#dogDest').hidden=S.progress<4;
+  $('#marcosStand').hidden=S.progress>=0;$('#marcosCab').hidden=S.progress<0;
+  $('#alert').hidden=!(S.incident&&moving);
+  $('#marcosLbl').textContent=S.carrier===2?String(L('Marcos (verified)','Marcos (verificado)')):S.carrier===1?String(L('Marcos (pending)','Marcos (pendiente)')):'Marcos';
+  $('#next').disabled=!waiter;$('#lang').disabled=busy;
+}
+function trace(h,i){const d=document.createElement('div');d.className='e k-'+h.k;
+  const tag={rest:'REST',grpc:'gRPC',kafka:'KAFKA',sse:'SSE',db:'DB',oidc:'OIDC'}[h.k];
+  d.innerHTML=`<div class="w"><span class="tag">${i}. ${tag}</span><span>${h.w}</span></div><div>${h.x}</div>`+(h.code?`<pre></pre>`:'');
+  if(h.code)d.querySelector('pre').textContent=h.code;
+  const log=$('#log');log.appendChild(d);log.scrollTop=log.scrollHeight;}
+async function run(a){
+  if(busy)return;busy=true;const hops=a.hops();render();
+  const log=$('#log');const e=log.querySelector('.empty');if(e)e.remove();
+  const th=document.createElement('div');th.className='th';th.textContent=`${NAME[a.actor]}: ${a.label}`;log.appendChild(th);
+  for(let i=0;i<hops.length;i++){const h=hops[i];
+    setCap(()=>`${i+1} / ${hops.length} · ${h.cap} <em>· ${h.w}</em>`);
+    trace(h,i+1);await playHop(h);if(h.fx)h.fx();render();
+    if(i<hops.length-1){if($('#stepmode').checked){await new Promise(r=>{waiter=r;render();});waiter=null;}else await sleep(speed()*.7);}}
+  busy=false;render();
+  setCap(()=>{const nx=ACTIONS.find(x=>x.can());
+    return nx?`${L('Done.','Hecho.')} <em>${L('Suggested next:','Siguiente sugerido:')} ${NAME[nx.actor]}, "${nx.label}".</em>`
+             :`${L('The trip is over.','El viaje ha terminado.')} <em>${L('Press Restart to run it again, for instance forcing a payment failure.','Pulsa Reiniciar para repetirlo, por ejemplo forzando un fallo de pago.')}</em>`;});
+}
+
+/* ---------- language ---------- */
+function applyStatic(){document.querySelectorAll('[data-es]').forEach(el=>{if(el.dataset.en===undefined)el.dataset.en=el.innerHTML;el.innerHTML=LANG==='es'?el.dataset.es:el.dataset.en;});}
+function setLang(l){LANG=l==='es'?'es':'en';document.documentElement.lang=LANG;$('#lang').value=LANG;
+  try{localStorage.setItem('pettransit-sim-lang',LANG);}catch(e){}
+  applyStatic();buildMap();render();setCap(cap);}
+function initialLang(){try{const s=localStorage.getItem('pettransit-sim-lang');if(s)return s;}catch(e){}
+  return (navigator.language||'en').toLowerCase().startsWith('es')?'es':'en';}
+
+$('#lang').onchange=e=>{if(!busy)setLang(e.target.value);};
+$('#next').onclick=()=>{if(waiter)waiter();};
+$('#clear').onclick=()=>setEmpty('Trace cleared.','Traza vacía.');
+$('#reset').onclick=()=>{if(busy)return;S=S0();buildMap();setEmpty(...EMPTY);setCap(IDLE);render();};
+setEmpty(...EMPTY);setLang(initialLang());
+</script>
+</body>
+</html>
