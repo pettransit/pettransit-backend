@@ -22,19 +22,22 @@
 - The Windows → Docker-in-WSL connection moved to Phase 4, where it is first needed.
 
 ## Phase 1 — Project governance on GitHub
-- [ ] Turn `PetTransit-IALab` into the container folder: move the current documentation into `pettransit-backend/` ([ADR-0004](adr/0004-repository-structure.md))
-- [ ] `git init` in `pettransit-backend`, first commit with the documentation, **public** `pettransit-backend` repository on GitHub
-- [ ] Public `.github` repository with the shared issue templates, PR template and community health files
-- [ ] Licence, `.gitignore`, `.gitattributes` (LF line endings everywhere, per ADR-0019). Licence decided by the human: **all rights reserved**, the code is public for viewing only and may not be reused. Moving to an open licence (e.g. Apache-2.0) later stays possible; the reverse would not apply to versions already published
-- [ ] Protect `main`: PR required with green CI, no direct pushes or force pushes
-- [ ] Enable Dependabot, secret scanning and push protection
-- [ ] Create the **GitHub Project** (one for all repositories) with columns `Backlog · Ready · In progress · In review · Done`
-- [ ] Project fields: `Epic`, `Priority` (P0–P3), `Size` (XS–XL), `Iteration` (2 weeks), `Mode` (assist/hands-on)
-- [ ] Labels: `type:epic|story|task|bug|spike`, `area:backend|android|web|infra|docs`, `service:<name>`, `mode:assist|hands-on`
-- [ ] Issue templates in the `.github` repository: **Epic, Story** (with the [DoR](process/definition-of-ready.md)), **Bug, Spike**
-- [ ] PR template in the `.github` repository ([format](process/workflow.md#pr-description))
-- [ ] Project automations: new issue → Backlog, PR opened → In review, merged → Done
-- [ ] Conventional Commits check in CI
+- [x] Turn `PetTransit-IALab` into the container folder: move the current documentation into `pettransit-backend/` ([ADR-0004](adr/0004-repository-structure.md))
+- [x] GitHub organization **`pettransit`** (Free plan), owned by the human. It keeps the project apart from the human's personal repositories and hosts the shared `.github` repository and the board
+- [x] `git init` in `pettransit-backend`, first commits with the documentation, **public** [`pettransit/pettransit-backend`](https://github.com/pettransit/pettransit-backend) repository
+- [x] **Commit identity:** user name and the GitHub *noreply* address, set per repository (`git config --local`). The real e-mail address never appears in commits; the account keeps it private and blocks pushes that would expose it. Commits carry no AI co-author trailer
+- [x] Licence, `.gitignore`, `.gitattributes` (LF line endings everywhere, per ADR-0019). Licence decided by the human: **all rights reserved**, the code is public for viewing only and may not be reused. Moving to an open licence (e.g. Apache-2.0) later stays possible; the reverse would not apply to versions already published
+- [x] Merge settings: squash merge only (PR title and description become the commit), head branches deleted on merge, no auto-merge, no wiki
+- [x] Protect `main` with the `protect-main` **ruleset**: PR required (0 approvals, squash only, conversations resolved), the "Conventional Commits" check required, linear history, no deletion or force push, no bypass for anyone
+- [x] Enable Dependabot (alerts, security updates, version updates for GitHub Actions), secret scanning, push protection and private vulnerability reporting
+- [x] Public [`pettransit/.github`](https://github.com/pettransit/.github) repository: issue forms **Epic, Story** (with the [DoR](process/definition-of-ready.md)), **Bug, Spike**; PR template ([format](process/workflow.md#pr-description)); `CONTRIBUTING`, `SECURITY`, `CODE_OF_CONDUCT`; organization profile. Same merge settings, secret scanning and ruleset as the backend
+- [x] Labels in `pettransit-backend`: `type:epic|story|task|bug|spike`, `area:backend|android|web|infra|docs`, `service:<name>`, `mode:assist|hands-on`. GitHub's default labels removed
+- [x] Public [**GitHub Project**](https://github.com/orgs/pettransit/projects/1) (one for all repositories) with columns `Backlog · Ready · In progress · In review · Done`, a Board and a Table view
+- [x] Project fields: `Priority` (P0–P3), `Size` (XS–XL), `Iteration` (2 weeks, from 2026-12-14). Instead of the planned `Epic` and `Mode` fields, the built-in **Parent issue** field (stories are sub-issues of their epic) and the `mode:*` labels are used, so each piece of information lives in one place
+- [x] Project automations: see [board automations](process/workflow.md#board-automations)
+- [x] Conventional Commits check in CI: [PR title workflow](../.github/workflows/pr-title.yml)
+
+**Bootstrap exceptions** (stated explicitly, never to be repeated once `main` was protected): the first pushes of both repositories went directly to `main`, and the first three commits of `pettransit-backend` were rewritten once with `git push --force-with-lease` to remove an AI co-author trailer, minutes after creation and before anyone could have cloned them.
 
 ## Phase 2 — Base documentation (docs as code)
 - [x] [`AGENTS.md`](../AGENTS.md) (the only agent instructions file, [ADR-0021](adr/0021-agents-md-as-agent-instructions.md))
@@ -44,7 +47,7 @@
 - [x] [`docs/adr/`](adr/README.md): template and ADRs 0001–0021
 - [x] [`docs/guidelines/`](guidelines/): [code](guidelines/code.md), [testing](guidelines/testing.md), [API](guidelines/api.md), [events](guidelines/events.md)
 - [x] [`docs/process/`](process/): [workflow](process/workflow.md), [DoR](process/definition-of-ready.md), [DoD](process/definition-of-done.md), [learning path](process/learning-path.md)
-- [ ] Root `README.md`: what it is, how to run it locally, links (completed in Phase 4, once there is something to run)
+- [ ] Root `README.md`: what it is, how to run it locally, links. A minimal version (what it is, status, stack, documentation map, licence) is in place since Phase 1; "how to run it locally" is added in Phase 4, once there is something to run
 - [ ] Templates `docs/services/_template.md` and `docs/learning/_template.md`
 
 ## Phase 3 — Agent architecture
