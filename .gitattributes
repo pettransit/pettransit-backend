@@ -1,0 +1,22 @@
+# Line endings: LF everywhere (ADR-0019). Development happens on Windows and CI
+# runs on Linux, and config files are mounted into Linux containers.
+* text=auto eol=lf
+
+# Windows-only scripts need CRLF to run in cmd.exe (e.g. the Gradle wrapper).
+*.bat text eol=crlf
+*.cmd text eol=crlf
+
+# Binary files: never normalised or diffed as text.
+*.jar binary
+*.png binary
+*.jpg binary
+*.jpeg binary
+*.gif binary
+*.ico binary
+*.webp binary
+*.pdf binary
+*.zip binary
+*.gz binary
+*.ttf binary
+*.woff binary
+*.woff2 binary
