@@ -1,0 +1,12 @@
+# Dependabot version updates. Security updates are enabled in the repository settings.
+# The gradle ecosystem is added in Phase 4, together with the build.
+version: 2
+updates:
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: weekly
+    commit-message:
+      prefix: ci
+    labels:
+      - area:infra
